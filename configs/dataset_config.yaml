@@ -21,12 +21,11 @@ train_ratio: 0.85
 val_ratio: 0.10
 test_ratio: 0.05
 
-# max sequence length to adjust after the token analysis
-max_seq_length: 512
+# TODO(@zakariaallam): max sequence length to adjust after the token analysis!!!!
+max_seq_length: 500
 
 # output files
 output_dir: "data/processed"
 train_file: "data/processed/train.jsonl"
 val_file: "data/processed/val.jsonl"
 test_file: "data/processed/test.jsonl"
- 
