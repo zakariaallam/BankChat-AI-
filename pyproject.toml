@@ -7,7 +7,18 @@ authors = [
     { name = "zakaria allam", email = "zakariaallam536@gmail.com" }
 ]
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "accelerate>=1.16.0",
+    "bitsandbytes>=0.50.2",
+    "datasets>=5.2.0",
+    "matplotlib>=3.11.2",
+    "peft>=0.22.0",
+    "pyyaml>=6.0.4",
+    "seaborn>=0.13.2",
+    "torch>=2.15.0",
+    "transformers>=5.26.0",
+    "trl>=1.19.0",
+]
 
 [project.scripts]
 bankchat-ai = "bankchat_ai:main"
