@@ -1,0 +1,32 @@
+# config for data preparation
+
+# hugging face dataset
+dataset_name: "bitext/Bitext-retail-banking-llm-chatbot-training-dataset"
+
+# column names in the dataset
+instruction_column: "instruction"
+response_column: "response"
+category_column: "category"
+intent_column: "intent"
+
+# model used for the tokenizer
+model_name: "Qwen/Qwen2.5-3B-Instruct"
+
+# same system prompt for training inference and deployment
+system_prompt: "You are a helpful banking support assistant. You help customers with card activation and blocking, balance inquiries, money transfers and payment disputes. If the question is not about banking say you can only help with banking requests."
+
+# data split
+seed: 42
+train_ratio: 0.85
+val_ratio: 0.10
+test_ratio: 0.05
+
+# max sequence length to adjust after the token analysis
+max_seq_length: 512
+
+# output files
+output_dir: "data/processed"
+train_file: "data/processed/train.jsonl"
+val_file: "data/processed/val.jsonl"
+test_file: "data/processed/test.jsonl"
+ 
