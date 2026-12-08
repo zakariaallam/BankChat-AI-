@@ -1,6 +1,32 @@
-import matplotlib.pyplot as plt
 from pathlib import Path
+from typing import Any
 
-def save_fig(path:Path, name:str)->None:
+import yaml
+
+
+def save_fig(path: Path, name: str) -> None:
+    import matplotlib.pyplot as plt
+
     plt.show()
     plt.savefig(path / f"{name}.png")
+
+
+def load_yaml_config(config_path: str | Path) -> dict[str, Any]:
+    """Load a YAML configuration file and return its contents as a dictionary."""
+    path = Path(config_path)
+
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"Configuration file not found: '{path.resolve()}'. "
+            "Check that the path is correct and the file exists."
+        )
+
+    with path.open("r", encoding="utf-8") as f:
+        data = yaml.safe_load(f)
+
+    if not isinstance(data, dict):
+        raise ValueError(
+            f"Invalid YAML configuration in '{path}': expected a mapping at the root."
+        )
+
+    return data
