@@ -14,6 +14,7 @@ dependencies = [
     "matplotlib>=3.11.2",
     "peft>=0.22.0",
     "pyyaml>=6.0.4",
+    "scikit-learn>=1.9.1",
     "seaborn>=0.13.2",
     "torch>=2.15.0",
     "transformers>=5.26.0",
