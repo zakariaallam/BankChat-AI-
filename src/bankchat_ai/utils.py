@@ -1,6 +1,5 @@
 from pathlib import Path
 from typing import Any
-
 import yaml
 
 
@@ -30,3 +29,23 @@ def load_yaml_config(config_path: str | Path) -> dict[str, Any]:
         )
 
     return data
+
+    
+    
+def convert_to_message(row, system_promt):
+    return {
+        "message": [
+            {
+                "role": "system",
+                "content" : system_promt
+            },
+            {
+                "role" : "user",
+                "content" : row["instruction"]
+            },
+            {
+                "role": "assistant",
+                "content" : row['response']
+            }
+        ]
+    }
