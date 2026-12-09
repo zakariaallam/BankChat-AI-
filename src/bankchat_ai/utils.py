@@ -30,22 +30,21 @@ def load_yaml_config(config_path: str | Path) -> dict[str, Any]:
 
     return data
 
-    
-    
+
 def convert_to_message(row, system_promt):
     return {
         "message": [
-            {
-                "role": "system",
-                "content" : system_promt
-            },
-            {
-                "role" : "user",
-                "content" : row["instruction"]
-            },
-            {
-                "role": "assistant",
-                "content" : row['response']
-            }
+            {"role": "system", "content": system_promt},
+            {"role": "user", "content": row["instruction"]},
+            {"role": "assistant", "content": row["response"]},
         ]
     }
+
+
+def row_to_messages(row, system_prompt: str) -> list[dict[str, str]]:
+    """Normalize a Bitext row for the EDA notebook."""
+    normalized = {
+        "instruction": str(row["instruction"]).strip(),
+        "response": str(row["response"]).strip(),
+    }
+    return convert_to_message(normalized, system_prompt)["message"]
