@@ -1,12 +1,27 @@
+import argparse
+import sys
+from pathlib import Path
+
 import torch
 from peft import PeftModel
-from src.model.loader import load_base_model_and_tokenizer
+
+from bankchat_ai.config import CONFIGS_PATH
+from bankchat_ai.models.loader import load_model_and_tokenizer
+from bankchat_ai.utils import load_yaml_config
+
+_MODEL_CACHE: tuple | None = None
 
 
-def load_model(config, adapter_path=None):
-    model, tokenizer = load_base_model_and_tokenizer(config)
+def load_model(
+    qlora_config_path: str | Path = CONFIGS_PATH / "qlora_config.yaml",
+    adapter_path: str | Path | None = None,
+):
+    model, tokenizer = load_model_and_tokenizer(str(qlora_config_path))
     if adapter_path:
-        model = PeftModel.from_pretrained(model, adapter_path)
+        adapter = Path(adapter_path)
+        if not adapter.exists():
+            raise FileNotFoundError(f"Adapter directory not found: '{adapter}'.")
+        model = PeftModel.from_pretrained(model, str(adapter))
     model.eval()
     return model, tokenizer
 
@@ -34,3 +49,74 @@ def generate_response(model, tokenizer, messages, max_new_tokens=256):
 
     new_tokens = outputs[0][input_len:]
     return tokenizer.decode(new_tokens, skip_special_tokens=True).strip()
+
+
+def validate_prompt(prompt: str, max_chars: int = 2000) -> str:
+    if not isinstance(prompt, str):
+        raise ValueError("Prompt must be a string.")
+    cleaned = prompt.strip()
+    if not cleaned:
+        raise ValueError("Prompt cannot be empty or whitespace only.")
+    if len(cleaned) > max_chars:
+        raise ValueError(f"Prompt is too long ({len(cleaned)} chars; max {max_chars}).")
+    return cleaned
+
+
+def predict(
+    prompt: str,
+    qlora_config_path: str | Path = CONFIGS_PATH / "qlora_config.yaml",
+    dataset_config_path: str | Path = CONFIGS_PATH / "dataset_config.yaml",
+    adapter_path: str | Path | None = None,
+    use_adapter: bool = True,
+    max_new_tokens: int = 256,
+) -> str:
+    global _MODEL_CACHE
+
+    dataset_cfg = load_yaml_config(dataset_config_path)
+    max_seq_length = int(dataset_cfg.get("max_seq_length", 500))
+    cleaned_prompt = validate_prompt(prompt, max_chars=max_seq_length * 4)
+
+    if _MODEL_CACHE is None:
+        qlora_cfg = load_yaml_config(qlora_config_path)
+        resolved_adapter = None
+        if use_adapter:
+            resolved_adapter = adapter_path or qlora_cfg.get("paths", {}).get("adapter_dir")
+        _MODEL_CACHE = load_model(qlora_config_path, adapter_path=resolved_adapter)
+
+    model, tokenizer = _MODEL_CACHE
+    messages = [
+        {"role": "system", "content": dataset_cfg["system_prompt"]},
+        {"role": "user", "content": cleaned_prompt},
+    ]
+    response = generate_response(model, tokenizer, messages, max_new_tokens=max_new_tokens)
+    if not response:
+        raise RuntimeError("Model returned an empty response.")
+    return response
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run BankChat AI inference.")
+    parser.add_argument("prompt", help="Customer prompt to send to the assistant.")
+    parser.add_argument("--adapter-dir", default=None, help="Override LoRA adapter directory.")
+    parser.add_argument("--no-adapter", action="store_true", help="Run base model without adapter.")
+    parser.add_argument("--max-new-tokens", type=int, default=256, help="Maximum tokens to generate.")
+    args = parser.parse_args()
+
+    try:
+        if args.max_new_tokens <= 0:
+            raise ValueError("--max-new-tokens must be a positive integer.")
+        answer = predict(
+            args.prompt,
+            adapter_path=args.adapter_dir,
+            use_adapter=not args.no_adapter,
+            max_new_tokens=args.max_new_tokens,
+        )
+        print(answer)
+        return 0
+    except (ValueError, FileNotFoundError, RuntimeError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
