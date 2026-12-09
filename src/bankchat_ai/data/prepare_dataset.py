@@ -17,5 +17,6 @@ def load_data(dataset_id: str, cache_data: bool) -> pd.DataFrame:
 
     df = load_dataset(dataset_id)["train"].to_pandas()
     if cache_data:
+        target_file.parent.mkdir(parents=True, exist_ok=True)
         df.to_csv(target_file, index=False)
     return df
