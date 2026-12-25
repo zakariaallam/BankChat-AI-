@@ -1,6 +1,18 @@
 # BankChat AI — Assistant de support bancaire par fine-tuning QLoRA et déploiement vLLM
 ---
 
+## Démarrage local sous Windows x64 (CPU)
+
+Double-cliquez sur **Run BankChat.cmd** puis ouvrez [BankChat](http://127.0.0.1:8080/) si le navigateur ne s'ouvre pas automatiquement. Gardez la fenêtre du serveur ouverte. Pour arrêter le serveur, double-cliquez sur **Stop BankChat.cmd**.
+
+Le lancement utilise l’adaptateur entraîné dans `outputs/qlora_adapter` et le prompt de `configs/dataset_config.yaml`. Sur une nouvelle machine, installez uv et copiez le dossier de l’adaptateur avant le premier lancement. Le script télécharge llama.cpp et Qwen2.5-3B-Instruct Q4_K_M (~2,1 Go), puis conserve les fichiers dans `.bankchat`. Les réponses sur CPU peuvent prendre plusieurs dizaines de secondes.
+
+Pour tester avec Postman, envoyez une requête POST à `http://127.0.0.1:8080/v1/chat/completions` avec le corps JSON suivant.
+
+```json
+{"model":"BankChat","messages":[{"role":"user","content":"How do I freeze my debit card?"}]}
+```
+
 ## 1. Contexte
 
 BankChat AI est un assistant conversationnel de support client pour la banque de détail. Il répond à des demandes courantes (activer/bloquer une carte, consulter un solde, effectuer un virement, contester un paiement) et refuse poliment toute demande hors périmètre (sujets non bancaires).

@@ -145,5 +145,7 @@ cython_debug/
 # Ruff
 .ruff_cache/
 *.jsonl
+
+.bankchat
 /outputs/
 /data/processed/
