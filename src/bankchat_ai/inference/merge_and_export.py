@@ -19,12 +19,12 @@ def merge_and_export():
     # load the base model without quantization
     model = AutoModelForCausalLM.from_pretrained(
         model_name,
-        torch_dtype=torch.bfloat16,
+        dtype=torch.bfloat16,
         device_map="auto",
     )
     # add the adapter and merge its weights into the base model
     model = PeftModel.from_pretrained(model, str(adapter_path))
-    model = model.merge_and_unload()
+    model = model.merge_and_unload(safe_merge=True)
 
     # save the merged model and tokenizer
     tokenizer = tokenizer_auto(model_name)

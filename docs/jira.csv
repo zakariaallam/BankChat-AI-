@@ -1,0 +1,13 @@
+Issue ID,Parent,Issue Type,Summary,Description
+1,,Epic,Préparation,Environnement et données
+2,1,Task,Contrôler le GPU,Relever CUDA BF16 VRAM et espace disque
+3,1,Task,Analyser Bitext,Contrôler les intentions et les quantiles puis valider les trois fichiers JSONL
+4,,Epic,Adaptation et évaluation,Comparer le modèle de base et QLoRA
+5,4,Task,Générer la baseline,Archiver les réponses du modèle de base
+6,4,Task,Comparer les configurations,Conserver paramètres et courbes de loss des essais
+7,4,Task,Évaluer QLoRA,Comparer les trois métriques et relire dix paires
+8,,Epic,Déploiement,Démonstration sur Vast.ai
+9,8,Task,Contrôler la fusion,Comparer les réponses du modèle fusionné et de l’adaptateur
+10,8,Task,Tester vLLM,Joindre les captures Postman et vérifier le refus hors sujet
+11,8,Task,Valider Gradio,Tester historique et erreurs puis arrêter l’instance
+12,8,Task,Documenter les résultats,Joindre les mesures et les limites observées

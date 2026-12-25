@@ -53,3 +53,14 @@ paths:
   val_file: "data/processed/val.jsonl"
   adapter_dir: "outputs/qlora_adapter"
   merged_dir: "outputs/merged_model"
+
+evaluation:
+  samples: 100
+  max_new_tokens: 256
+  review_samples: 10
+
+serving:
+  model: bankchat
+  port: 8001
+  max_model_len: 2048
+  gpu_memory_utilization: 0.90
