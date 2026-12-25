@@ -17,7 +17,7 @@ def tokenizer_auto(model_name: str):
 def apply_chat_template(data, tokenizer):
     return [
         tokenizer.apply_chat_template(
-            example["message"], tokenize=False, add_generation_prompt=True
+            example.get("messages") or example["message"], tokenize=False, add_generation_prompt=False
         )
         for example in data
     ]

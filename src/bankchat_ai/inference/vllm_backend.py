@@ -8,14 +8,20 @@ from urllib.request import Request, urlopen
 from bankchat_ai.config import CONFIGS_PATH, ROOT
 from bankchat_ai.utils import load_yaml_config
 
-MODEL = "bankchat"
-PORT = 8001
+
+class ContextLimitError(RuntimeError):
+    pass
+
+
+def settings():
+    return load_yaml_config(CONFIGS_PATH / "qlora_config.yaml")["serving"]
 
 
 def chat(messages: list[dict[str, str]], max_tokens: int) -> str:
-    base_url = os.getenv("VLLM_BASE_URL", f"http://127.0.0.1:{PORT}/v1")
+    server = settings()
+    base_url = os.getenv("VLLM_BASE_URL", f"http://127.0.0.1:{server['port']}/v1")
     payload = {
-        "model": MODEL,
+        "model": server["model"],
         "messages": messages,
         "max_tokens": max_tokens,
         "temperature": 0.0,
@@ -31,6 +37,8 @@ def chat(messages: list[dict[str, str]], max_tokens: int) -> str:
         with urlopen(request, timeout=60) as response:
             content = json.load(response)["choices"][0]["message"]["content"]
     except HTTPError as exc:
+        if exc.code == 400 and b"context" in exc.read(8192).lower():
+            raise ContextLimitError("Request exceeds model context.") from exc
         raise RuntimeError(f"vLLM returned HTTP {exc.code}: {exc.reason}") from exc
     except (OSError, HTTPException) as exc:
         raise RuntimeError(f"vLLM connection failed: {exc}") from exc
@@ -43,9 +51,10 @@ def chat(messages: list[dict[str, str]], max_tokens: int) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Serve the merged BankChat model with vLLM.")
-    parser.add_argument("--port", type=int, default=PORT)
-    parser.add_argument("--max-model-len", type=int, default=2048)
-    parser.add_argument("--gpu-memory-utilization", type=float, default=0.90)
+    server = settings()
+    parser.add_argument("--port", type=int, default=server["port"])
+    parser.add_argument("--max-model-len", type=int, default=server["max_model_len"])
+    parser.add_argument("--gpu-memory-utilization", type=float, default=server["gpu_memory_utilization"])
     args = parser.parse_args()
     config = load_yaml_config(CONFIGS_PATH / "qlora_config.yaml")
     model_dir = ROOT / config["paths"]["merged_dir"]
@@ -54,7 +63,7 @@ def main() -> None:
     try:
         os.execlp(
             "vllm", "vllm", "serve", str(model_dir),
-            "--served-model-name", MODEL,
+            "--served-model-name", server["model"],
             "--host", "127.0.0.1",
             "--port", str(args.port),
             "--max-model-len", str(args.max_model_len),

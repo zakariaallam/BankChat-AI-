@@ -145,3 +145,5 @@ cython_debug/
 # Ruff
 .ruff_cache/
 *.jsonl
+/outputs/
+/data/processed/

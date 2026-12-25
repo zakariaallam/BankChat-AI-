@@ -1,2 +1,4 @@
 def main() -> None:
-    print("Hello from bankchat-ai!")
+    from bankchat_ai.inference.predict import main as predict_main
+
+    raise SystemExit(predict_main())

@@ -4,7 +4,7 @@ from bankchat_ai.config import CONFIGS_PATH, ROOT
 from bankchat_ai.utils import load_yaml_config
 
 
-def train(max_samples: int | None = None) -> None:
+def train(max_samples: int | None = None, learning_rate: float | None = None) -> None:
     if max_samples is not None and max_samples <= 0:
         raise ValueError("max_samples must be greater than zero.")
 
@@ -27,6 +27,12 @@ def train(max_samples: int | None = None) -> None:
 
     output_dir = ROOT / training_options["output_dir"]
     adapter_dir = ROOT / qlora_config["paths"]["adapter_dir"]
+    if learning_rate is not None:
+        if not 0 < learning_rate < 1:
+            raise ValueError("Learning rate must be between zero and one.")
+        training_options["learning_rate"] = learning_rate
+        output_dir /= f"lr-{learning_rate}"
+        adapter_dir /= f"lr-{learning_rate}"
     if max_samples is not None:
         output_dir /= "smoke"
         adapter_dir /= "smoke"
@@ -69,6 +75,11 @@ def train(max_samples: int | None = None) -> None:
     trainer.save_model(str(adapter_dir))
     trainer.save_state()
     if trainer.is_world_process_zero():
+        from bankchat_ai.training.loss import save_curves
+
+        (output_dir / "training_config.json").write_text(trainer.args.to_json_string(), encoding="utf-8")
+        tokenizer.save_pretrained(str(adapter_dir))
+        save_curves(trainer.state.log_history, output_dir)
         print(f"Adapter and tokenizer saved to {adapter_dir}")
 
 
@@ -80,7 +91,8 @@ if __name__ == "__main__":
         metavar="N",
         help="Run one quick epoch with at most N examples per split.",
     )
+    parser.add_argument("--learning-rate", type=float)
     args = parser.parse_args()
     if args.max_samples is not None and args.max_samples <= 0:
         parser.error("max_samples must be greater than zero.")
-    train(args.max_samples)
+    train(args.max_samples, args.learning_rate)

@@ -5,7 +5,7 @@ from datasets import Dataset
 from sklearn.model_selection import train_test_split
 
 from bankchat_ai.config import DATA_PATH, ROOT
-from bankchat_ai.data.prepare_dataset import load_data
+from bankchat_ai.data.prepare_dataset import clean_rows, load_data
 from bankchat_ai.utils import convert_to_message
 
 
@@ -52,6 +52,7 @@ def _load_splits(paths, data_config):
 
     print("Prepared JSONL files are absent. Splitting the Bitext dataset.")
     rows = load_data(data_config["dataset_name"], cache_data=False)
+    rows, _ = clean_rows(rows, data_config)
     train, validation, _ = split_dataset(rows, data_config)
     columns = [data_config["instruction_column"], data_config["response_column"]]
     return (

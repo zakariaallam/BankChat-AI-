@@ -2,7 +2,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from bankchat_ai.config import CONFIGS_PATH
+from bankchat_ai.config import CONFIGS_PATH, ROOT
 from bankchat_ai.inference import vllm_backend
 from bankchat_ai.utils import load_yaml_config
 
@@ -92,14 +92,19 @@ def predict(
             raise ValueError("vLLM serves the merged model. Adapter flags are local only.")
         return vllm_backend.chat(messages, max_new_tokens)
 
-    if _MODEL_CACHE is None:
-        qlora_cfg = load_yaml_config(qlora_config_path)
-        resolved_adapter = None
-        if use_adapter:
-            resolved_adapter = adapter_path or qlora_cfg.get("paths", {}).get("adapter_dir")
-        _MODEL_CACHE = load_model(qlora_config_path, adapter_path=resolved_adapter)
-
-    model, tokenizer = _MODEL_CACHE
+    config = Path(qlora_config_path).resolve()
+    adapter = None
+    if use_adapter:
+        adapter = (
+            Path(adapter_path).resolve()
+            if adapter_path
+            else ROOT / load_yaml_config(config)["paths"]["adapter_dir"]
+        )
+    key = (config, adapter)
+    if _MODEL_CACHE is None or _MODEL_CACHE[0] != key:
+        _MODEL_CACHE = None
+        _MODEL_CACHE = (key, load_model(config, adapter_path=adapter))
+    model, tokenizer = _MODEL_CACHE[1]
     response = generate_response(model, tokenizer, messages, max_new_tokens=max_new_tokens)
     if not response:
         raise RuntimeError("Model returned an empty response.")

@@ -68,6 +68,7 @@ val_ratio: 0.10
 test_ratio: 0.05
 
 max_seq_length: 512
+min_response_words: 3
 
 # output files
 output_dir: "data/processed"
