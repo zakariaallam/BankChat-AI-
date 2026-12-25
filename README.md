@@ -1,11 +1,23 @@
 # BankChat AI — Assistant de support bancaire par fine-tuning QLoRA et déploiement vLLM
 ---
 
+## Démarrage local sous Windows x64 (CPU)
+
+Double-cliquez sur **Run BankChat.cmd** puis ouvrez [BankChat](http://127.0.0.1:8080/) si le navigateur ne s'ouvre pas automatiquement. Gardez la fenêtre du serveur ouverte. Pour arrêter le serveur, double-cliquez sur **Stop BankChat.cmd**.
+
+Le lancement utilise l’adaptateur entraîné dans `outputs/qlora_adapter` et le prompt de `configs/dataset_config.yaml`. Sur une nouvelle machine, installez uv et copiez le dossier de l’adaptateur avant le premier lancement. Le script télécharge llama.cpp et Qwen2.5-3B-Instruct Q4_K_M (~2,1 Go), puis conserve les fichiers dans `.bankchat`. Les réponses sur CPU peuvent prendre plusieurs dizaines de secondes.
+
+Pour tester avec Postman, envoyez une requête POST à `http://127.0.0.1:8080/v1/chat/completions` avec le corps JSON suivant.
+
+```json
+{"model":"BankChat","messages":[{"role":"user","content":"How do I freeze my debit card?"}]}
+```
+
 ## 1. Contexte
 
 BankChat AI est un assistant conversationnel de support client pour la banque de détail. Il répond à des demandes courantes (activer/bloquer une carte, consulter un solde, effectuer un virement, contester un paiement) et refuse poliment toute demande hors périmètre (sujets non bancaires).
 
-Le projet repose sur un LLM **open weights** (Qwen2.5-3B-Instruct par défaut, Llama-3.2-3B-Instruct en alternative), adapté par **QLoRA** avec Hugging Face (`transformers`, `peft`, `trl`, `bitsandbytes`), fusionné, puis déployé comme API compatible OpenAI avec **vLLM** sur une instance **Vast.ai**, testée à distance avec **Postman** via un tunnel SSH.
+Le projet propose une adaptation de Qwen2.5-3B-Instruct par QLoRA, une fusion BF16 et un déploiement vLLM sur Vast.ai avec accès par tunnel SSH.
 
 ---
 
@@ -44,305 +56,131 @@ Le projet repose sur un LLM **open weights** (Qwen2.5-3B-Instruct par défaut, L
 
 **Règles de rigueur** :
 - Les hyperparamètres ne sont **jamais** ajustés en regardant le score du test.
-- `max_samples` dans la config permet de travailler sur un sous-ensemble pour les essais rapides.
+- L'option `--max-samples` limite les exemples pour les essais rapides.
 
 ---
 
-## 4. Modèle de base
-
-| Modèle | Accès | Licence | Commentaire |
-|--------|-------|---------|-------------|
-| `Qwen/Qwen2.5-3B-Instruct` | Libre | Apache 2.0 | **Modèle par défaut** |
-| `meta-llama/Llama-3.2-3B-Instruct` | Restreint | — | Acceptation de licence + token HF requis |
-
-Le modèle est renseigné via `base_model_name` dans `configs/qlora_config.yaml`.
-
----
-
-## 5. Contraintes techniques
-
-- **GPU** : ≥ 24 Go de VRAM (ex. NVIDIA RTX 4090).
-- **Disque** : > 40 Go disponibles (modèle, adaptateurs, checkpoints, dataset, modèle fusionné).
-- **Python** : 3.12.
-- **Dépendances** : `torch`, `transformers`, `datasets`, `peft`, `trl`, `bitsandbytes`, `accelerate`, `pyyaml`, `vllm`, `gradio`.
-- **Configurations** : tous les paramètres dans deux fichiers YAML (`dataset_config.yaml`, `qlora_config.yaml`) — aucun paramètre en dur dans le code.
-- **Cohérence** : même system prompt et même tokenizer à toutes les étapes (entraînement, évaluation, inférence, déploiement).
-
----
-
-## 6. Installation
-
-### 6.1 Prérequis
-- Un GPU CUDA-compatible (≥ 24 Go VRAM).
-- [uv](https://github.com/astral-sh/uv) installé.
-
-### 6.2 Mise en place
-
-```bash
-# Cloner le dépôt
-git clone <url-du-repo>
-cd bankchat-ai
-
-# Créer l'environnement et installer les dépendances
-uv venv
-source .venv/bin/activate  # Linux / macOS
-# .venv\Scripts\activate   # Windows PowerShell
-
-uv sync
-```
-
-### 6.3 Vérifications
-
-```bash
-# Vérifier le GPU et la VRAM
-nvidia-smi
-
-# Vérifier l'espace disque
-df -h
-
-# Vérifier PyTorch + CUDA
-python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
-```
-
-### 6.4 Authentification Hugging Face (uniquement pour Llama)
-
-```bash
-export HF_TOKEN="hf_xxxxxxxxxxxxxxxxxxxxx"
-# ou
-huggingface-cli login
-```
-
----
-
-## 7. Structure du projet
-
-```
-projet/
-├── configs/
-│   ├── qlora_config.yaml          # Modèle, 4-bit, LoRA, hyperparamètres SFT
-│   └── dataset_config.yaml        # Source HF, splits, formatage prompt
-├── data/
-│   ├── raw/                       # Données brutes (ignoré par git)
-│   ├── processed/                 # train.jsonl, val.jsonl (format messages)
-│   └── eval/                      # test.jsonl figé pour l'évaluation
-├── notebooks/
-│   └── qlora_vast.ipynb
-├── src/
-│   ├── utils.py                   # Chargement des configurations YAML
-│   ├── data/
-│   │   └── prepare_dataset.py     # Download HF, filtrage, formatage, splits
-│   ├── model/
-│   │   ├── loader.py              # Chargement 4-bit (BitsAndBytes) + tokenizer
-│   │   └── lora_setup.py          # LoraConfig + prep k-bit (PEFT)
-│   ├── training/
-│   │   └── train.py               # Entraînement QLoRA avec SFTTrainer
-│   ├── evaluation/
-│   │   └── evaluate.py            # Évaluation Base vs Fine-tuné
-│   └── inference/
-│       ├── predict.py             # Inférence avec adaptateur LoRA
-│       └── merge_and_export.py    # Fusion LoRA → modèle de base
-├── outputs/
-│   ├── checkpoints/               # Checkpoints intermédiaires
-│   ├── adapters/                  # Adaptateur QLoRA final + tokenizer
-│   ├── logs/                      # Logs d'entraînement
-│   └── merged_model/              # Modèle fusionné prêt pour vLLM
-├── pyproject.toml
-├── uv.lock
-└── README.md
-```
+## 4. Installation et matériel
 
----
+**Démonstration pédagogique uniquement.** Le modèle peut inventer des informations. Aucune connexion à des comptes réels. Utiliser des scénarios fictifs et ne jamais saisir de secrets ou de données personnelles.
 
-## 8. Ordre d'exécution
+Depuis un terminal Bash avec Git et uv, dans un environnement Linux pour le GPU.
 
-### Étape 1 — Préparation de l'environnement
-1. Créer l'environnement `uv` et installer les dépendances.
-2. Vérifier GPU, VRAM et espace disque.
-3. Renseigner `base_model_name` dans `configs/qlora_config.yaml`.
+~~~bash
+git clone --branch develop https://github.com/zakariaallam/BankChat-AI-.git
+cd BankChat-AI-
+uv sync --locked
+source .venv/bin/activate
+python -m bankchat_ai.check_environment
+~~~
 
-### Étape 2 — Préparation des données
+Le projet principal demande Python 3.13 ou supérieur. Le contrôle affiche CUDA, VRAM libre, espace disque et vérifie BF16. Un échec CUDA sur une machine CPU laisse possibles la préparation, la comparaison de fichiers existants et les tests simulés. Réserver assez de stockage pour les poids, les checkpoints et une seconde copie BF16 après fusion.
 
-```bash
-python -m src.data.prepare_dataset
-```
+Les commandes suivantes partent de la racine du dépôt. Conserver l'installation éditable de uv pour accéder à `configs/`. Le modèle de référence est `model_name` dans `configs/qlora_config.yaml`. Le prompt système, les seuils de nettoyage et les proportions proviennent de `configs/dataset_config.yaml`.
 
-- Charge le dataset depuis Hugging Face.
-- Supprime valeurs manquantes, doublons, réponses vides ou trop courtes (`min_output_length`).
-- Convertit chaque exemple au format `system / user / assistant`.
-- Split avec `seed=42` → `train.jsonl`, `val.jsonl`, `test.jsonl`.
-- Sauvegarde dans `data/processed/` et `data/eval/`.
+## 5. Préparation et analyse
 
-### Étape 3 — Tokenizer et chat template
+~~~bash
+python -m bankchat_ai.data.prepare_dataset
+~~~
 
-```bash
-python -m src.model.loader
-```
-
-- Charge le tokenizer, gère le `pad_token`.
-- Applique `apply_chat_template` sur un exemple et affiche les ids de tokens.
-- **Le même system prompt est utilisé partout** (entraînement, évaluation, inférence, déploiement).
+Le script lit `data/raw/bitext.csv` ou télécharge Bitext si ce fichier manque. Il écarte les champs manquants ou vides, les réponses de moins de trois mots et les questions répétées sans distinction de casse. La séparation est stratifiée par intention. Chaque ligne JSONL contient `messages` avec les rôles system, user et assistant. Les anciens fichiers avec `message` restent lisibles.
 
-### Étape 4 — Baseline (modèle de référence)
+- `data/processed/{train,val,test}.jsonl` contient les trois jeux.
+- `data/processed/analysis.json` détaille les exclusions, catégories, intentions et quantiles des longueurs après application du chat template.
+- Comparer le 95e et le 99e percentile du train à `effective_max_length`. Examiner `over_limit` avant de fixer `max_seq_length`. Si le prompt seul atteint le budget, le code ajoute sa longueur au budget configuré. Prévoir aussi la place de la réponse dans le contexte vLLM.
+- `notebooks/EDA.ipynb` et `notebooks/preparation.ipynb` illustrent l'exploration et les IDs du tokenizer. Utiliser le script comme source des fichiers définitifs, car le notebook peut réécrire les splits.
 
-```bash
-python -m src.evaluation.evaluate --mode baseline
-```
+## 6. Baseline et entraînement
 
-- Charge le modèle de base en 4 bits.
-- Génère les réponses sur le jeu de test **sans fine-tuning**.
-- Sauvegarde les réponses et calcule les métriques.
+~~~bash
+python -m bankchat_ai.models.baseline
+python -m bankchat_ai.training.train --max-samples 200
+python -m bankchat_ai.training.train --max-samples 200 --learning-rate 0.0001
+python -m bankchat_ai.training.train
+~~~
 
-### Étape 5 — Entraînement QLoRA
+La baseline utilise Qwen2.5-3B-Instruct quantifié en NF4 sans adaptateur. Elle écrit `outputs/baseline_responses.jsonl`. Les essais rapides utilisent une époque et les sous-dossiers `smoke/` et `lr-0.0001/smoke/` dans `outputs/qlora_adapter/`. Comparer la validation à budget égal et reporter le taux choisi dans le YAML avant l'entraînement complet.
 
-```bash
-python -m src.training.train
-```
+SFTTrainer calcule la perte sur la réponse. Conserver `training_config.json`, `trainer_state.json` et `loss.png` avec l'adaptateur et le tokenizer. Les relances de même configuration réutilisent les mêmes chemins. Archiver les essais à conserver.
 
-- Quantification 4 bits (NF4) via `BitsAndBytesConfig`.
-- `LoraConfig` : `r`, `alpha`, `dropout`, modules ciblés (`q_proj`, `k_proj`, `v_proj`, `o_proj`, `gate_proj`, `up_proj`, `down_proj`).
-- Affichage des paramètres entraînables.
-- `SFTTrainer` avec suivi `training loss` / `validation loss`.
-- Sauvegarde de l'adaptateur final dans `outputs/adapters/`.
+## 7. Évaluation, inférence et fusion
 
-Essai rapide sur un sous-ensemble :
+~~~bash
+python -m bankchat_ai.evaluation.evaluate --mode finetuned
+python -m bankchat_ai.evaluation.evaluate --mode compare
+python -m bankchat_ai.inference.predict "Comment bloquer ma carte ?"
+python -m bankchat_ai.inference.predict "Donne-moi une recette de pizza."
+python -m bankchat_ai.inference.merge_and_export
+python -m bankchat_ai.evaluation.evaluate --mode merged
+python -m bankchat_ai.evaluation.evaluate --mode verify-merge
+~~~
 
-```bash
-python -m src.training.train --max_samples 200
-```
+Le mode local de `predict(prompt)` charge l'adaptateur par défaut. Utiliser `--no-adapter` pour la base. La fusion recharge les poids BF16 sans quantification et écrit le modèle et le tokenizer dans `outputs/merged_model/`.
 
-### Étape 6 — Évaluation comparative
+Par défaut, les trois générations prennent les 100 premières lignes du test. Fixer le même `--limit` pour chaque génération si nécessaire. La comparaison refuse les questions ou références désalignées. Les rapports sont générés dans `outputs/`.
 
-```bash
-python -m src.evaluation.evaluate --mode finetuned
-python -m src.evaluation.evaluate --mode compare
-```
+| Fichiers | Usage |
+|---|---|
+| `comparison.md` et `comparison.csv` | Base contre adaptateur |
+| `merge_check.md` et `merge_check.csv` | Adaptateur quantifié contre fusion BF16 |
 
-Métriques calculées :
-- Taux de réponses non vides.
-- **Token F1** (recouvrement lexical avec la réponse de référence).
-- Longueur moyenne des réponses.
-- Relecture manuelle de ~10 réponses par modèle.
+Le tableau mesure la proportion de réponses non vides, le F1 lexical moyen sur des mots séparés par des espaces et la longueur moyenne en mots. La fusion BF16 peut changer les réponses. Relire les lignes marquées `yes`, vérifier la pertinence, les hallucinations, le refus hors périmètre et les demandes d'informations sensibles. Annoter une copie du CSV avant toute relance. Documenter les améliorations et régressions observées. Aucun résultat mesuré n'est fourni ici.
 
-### Étape 7 — Inférence locale
+## 8. Serveur vLLM sur Vast.ai
 
-```bash
-# Utilisation en ligne de commande
-python -m src.inference.predict "Comment bloquer ma carte ?"
-```
+Si la fusion a eu lieu ailleurs, copier le répertoire complet vers le dépôt distant. Adapter les paramètres SSH à l'instance.
 
-La fonction `predict(prompt)` :
-- Charge le modèle de base + l'adaptateur (`PeftModel`).
-- Applique le system prompt d'entraînement.
-- Gère les entrées invalides (vide, trop longues).
-- Refuse poliment les questions hors sujet.
+~~~bash
+ssh -p PORT USER@HOST 'mkdir -p ~/BankChat-AI-/outputs'
+scp -P PORT -r outputs/merged_model USER@HOST:~/BankChat-AI-/outputs/
+~~~
 
-### Étape 8 — Fusion et export du modèle
+Sur le GPU, utiliser un environnement séparé pour éviter les conflits entre les versions de PyTorch de vLLM et de l'entraînement.
 
-```bash
-python -m src.inference.merge_and_export
-```
+~~~bash
+uv venv --python 3.12 .venv-vllm
+uv pip install --python .venv-vllm/bin/python -r requirements-vllm.txt
+PATH="$PWD/.venv-vllm/bin:$PATH" PYTHONPATH=src .venv-vllm/bin/python -m bankchat_ai.inference.vllm_backend
+~~~
 
-- Recharge le modèle de base en **BF16** (sans quantification).
-- Applique l'adaptateur et appelle `merge_and_unload()`.
-- Sauvegarde modèle + tokenizer dans `outputs/merged_model/`.
-- Vérifie le chat template exporté.
+Le bloc `serving` configure `bankchat`, le port 8001, 2048 tokens et une fraction mémoire de 0.90. Le serveur écoute sur 127.0.0.1. Les options `--port`, `--max-model-len` et `--gpu-memory-utilization` remplacent les valeurs du YAML pour une session.
 
-### Étape 9 — Déploiement avec vLLM
+## 9. Tunnel et Postman
 
-Sur l'instance Vast.ai (dans un environnement séparé pour vLLM) :
+Sur la machine locale, garder le tunnel ouvert pendant les essais.
 
-```bash
-pip install vllm
+~~~bash
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8001:127.0.0.1:8001 USER@HOST -p PORT
+~~~
 
-python -m vllm.entrypoints.openai.api_server \
-    --model outputs/merged_model \
-    --served-model-name bankchat \
-    --port 8001 \
-    --max-model-len 2048 \
-    --gpu-memory-utilization 0.90
-```
+Importer [la collection Postman](postman/BankChat.postman_collection.json). Adapter `baseUrl`, `model` et `systemPrompt` si la configuration change. Le client fournit le prompt système à chaque requête. Pour un serveur protégé, renseigner `VLLM_API_KEY` dans l'environnement local de Postman et du client, sans l'exporter dans la collection.
 
-Vérifications locales sur l'instance :
+1. Vérifier `GET /v1/models` puis `POST /v1/chat/completions` sur les cinq scénarios bancaires.
+2. Vérifier manuellement le refus hors sujet. La requête avec `max_tokens` négatif doit retourner HTTP 400. Les assertions automatiques contrôlent le statut et la structure JSON.
+3. Conserver les captures des réponses et des assertions avec les secrets masqués. Exporter la collection après adaptation.
 
-```bash
-curl http://localhost:8001/v1/models
-curl -X POST http://localhost:8001/v1/chat/completions \
-    -H "Content-Type: application/json" \
-    -d '{
-      "model": "bankchat",
-      "messages": [
-        {"role": "system", "content": "Tu es un assistant bancaire..."},
-        {"role": "user", "content": "Comment bloquer ma carte ?"}
-      ],
-      "max_tokens": 200,
-      "temperature": 0.0
-    }'
-```
+## 10. Gradio et tests sans GPU
 
-### Étape 10 — Accès distant avec Postman (tunnel SSH)
+Dans un autre terminal local, depuis le dépôt.
 
-Sur la machine **locale** :
+~~~bash
+uv venv --python 3.12 .venv-ui
+uv pip install --python .venv-ui/bin/python -r requirements-ui.txt
+PYTHONPATH=src .venv-ui/bin/python -m unittest discover -s tests
+PYTHONPATH=src .venv-ui/bin/python -m bankchat_ai.inference.predict --backend vllm "Où consulter mon solde ?"
+PYTHONPATH=src .venv-ui/bin/python -m bankchat_ai.app.gradio_app
+~~~
 
-```bash
-ssh -L 8001:localhost:8001 <user>@<ip-vastai> -p <port-ssh>
-```
+Les tests simulent les requêtes et le chargement des modèles. Les deux dernières commandes nécessitent le serveur. Sous Windows, définir `$env:PYTHONPATH = "src"` dans PowerShell et utiliser `.venv-ui\Scripts\python.exe`. Pour un autre tunnel, définir `VLLM_BASE_URL` avec le suffixe `/v1`.
 
-L'API est maintenant accessible sur `http://localhost:8001` sans exposition publique.
+Ouvrir l'adresse locale affichée par Gradio. Essayer une relance sur la même carte, une entrée vide, une demande trop longue et une coupure du tunnel. Le client transmet jusqu'à quatre échanges précédents et retire les plus anciens si le contexte déborde. Après les tests, sauvegarder les livrables, fermer le tunnel et arrêter l'instance Vast.ai pour interrompre la consommation GPU.
 
-Dans **Postman** :
-1. `GET /v1/models` → vérifier que `bankchat` est bien servi.
-2. `POST /v1/chat/completions` avec un corps JSON (`model`, `messages`, `max_tokens`, `temperature`).
-3. Tester **au moins un message par catégorie bancaire** + **une demande hors sujet** (refus poli attendu).
-4. Exporter la collection Postman + captures d'écran.
-5. **Fermer le tunnel** et **arrêter/détruire l'instance** après les tests.
+## 11. Reproductibilité et suivi
 
-### Étape 11 — Interface utilisateur Gradio
+Le verrou `uv.lock` concerne l'environnement principal. Les environnements vLLM et Gradio ont des contraintes séparées. Archiver les versions effectivement installées avec les résultats, le commit, les deux YAML et les caractéristiques GPU. Ne pas publier de poids ni de données sensibles dans Git.
 
-```bash
-python -m src.app.gradio_app
-```
-
-- `gr.ChatInterface` connecté à l'API vLLM via son endpoint OpenAI-compatible.
-- Gestion de l'historique conversationnel.
-- Application du system prompt + gestion des erreurs réseau/API.
-- Tests : demandes bancaires, entrées invalides, hors sujet.
-
----
-
-## 9. Résultats attendus
-
-Un tableau comparatif **baseline vs fine-tuné** est produit :
-
-| Métrique | Baseline (4-bit) | Fine-tuné (LoRA) |
-|----------|------------------|------------------|
-| Taux de réponses non vides | — | — |
-| Token F1 moyen | — | — |
-| Longueur moyenne des réponses | — | — |
-
-Une analyse critique accompagne ces chiffres : le Token F1 mesure un recouvrement lexical, **pas** la correction factuelle. La relecture manuelle reste indispensable.
-
----
-
-## 10. Suivi du projet (Jira)
-
-Le projet est suivi dans Jira avec des **Epics** et des **tickets** par étape :
-- Epic 1 — Environnement et configuration
-- Epic 2 — Données (préparation, exploration)
-- Epic 3 — Baseline et évaluation
-- Epic 4 — Entraînement QLoRA
-- Epic 5 — Fusion et déploiement vLLM
-- Epic 6 — Tests distants (tunnel + Postman)
-- Epic 7 — Interface Gradio et documentation
-
----
-
-## 11. Reproductibilité
-
-- `pyproject.toml` et `uv.lock` versionnés.
-- Configurations centralisées dans `configs/*.yaml`.
-- Seeds fixées (`42`) à toutes les étapes (split, entraînement).
-- Génération **déterministe** (`temperature=0.0`, `do_sample=False`).
-- Code commenté et organisé en modules réutilisables.
+[Backlog CSV pour Jira](docs/jira.csv) à importer en associant les identifiants, parents et types de tickets aux champs du projet. Ajouter les liens des tickets réels, les captures Postman, les mesures et les difficultés rencontrées après exécution.
 
 ---
 

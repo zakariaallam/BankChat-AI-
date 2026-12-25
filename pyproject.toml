@@ -1,0 +1,29 @@
+[project]
+name = "bankchat-ai"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "zakaria allam", email = "zakariaallam536@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "accelerate>=1.16.0",
+    "bitsandbytes>=0.50.2",
+    "datasets>=5.2.0",
+    "matplotlib>=3.11.2",
+    "peft>=0.22.0",
+    "pyyaml>=6.0.4",
+    "scikit-learn>=1.9.1",
+    "seaborn>=0.13.2",
+    "torch>=2.15.0",
+    "transformers>=5.26.0",
+    "trl>=1.19.0",
+]
+
+[project.scripts]
+bankchat-ai = "bankchat_ai:main"
+
+[build-system]
+requires = ["uv_build>=0.12.13,<0.13.0"]
+build-backend = "uv_build"
