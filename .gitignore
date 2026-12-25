@@ -148,4 +148,9 @@ cython_debug/
 
 .bankchat
 /outputs/
+/.venv-local/
+/.venv-ui/
+/.venv-webui/
+/.open-webui/
+/.webui_secret_key
 /data/processed/

@@ -18,6 +18,10 @@ def settings():
 
 
 def chat(messages: list[dict[str, str]], max_tokens: int) -> str:
+    return "".join(stream_chat(messages, max_tokens, stream=False)).strip()
+
+
+def stream_chat(messages, max_tokens, stream=True):
     server = settings()
     base_url = os.getenv("VLLM_BASE_URL", f"http://127.0.0.1:{server['port']}/v1")
     payload = {
@@ -25,6 +29,7 @@ def chat(messages: list[dict[str, str]], max_tokens: int) -> str:
         "messages": messages,
         "max_tokens": max_tokens,
         "temperature": 0.0,
+        "stream": stream,
     }
     request = Request(
         f"{base_url.rstrip('/')}/chat/completions",
@@ -34,7 +39,24 @@ def chat(messages: list[dict[str, str]], max_tokens: int) -> str:
     if key := os.getenv("VLLM_API_KEY"):
         request.add_header("Authorization", f"Bearer {key}")
     try:
-        with urlopen(request, timeout=60) as response:
+        with urlopen(request, timeout=240) as response:
+            if stream:
+                received = False
+                for line in response:
+                    if not line.startswith(b"data:"):
+                        continue
+                    payload = line[5:].strip()
+                    if payload == b"[DONE]":
+                        if not received:
+                            raise RuntimeError("Model returned no text.")
+                        return
+                    choices = json.loads(payload)["choices"]
+                    if choices:
+                        piece = choices[0]["delta"].get("content")
+                        if piece:
+                            received = True
+                            yield piece
+                raise RuntimeError("Model stream interrupted.")
             content = json.load(response)["choices"][0]["message"]["content"]
     except HTTPError as exc:
         if exc.code == 400 and b"context" in exc.read(8192).lower():
@@ -46,7 +68,7 @@ def chat(messages: list[dict[str, str]], max_tokens: int) -> str:
         raise RuntimeError("Invalid vLLM chat response.") from exc
     if not isinstance(content, str) or not content.strip():
         raise RuntimeError("vLLM returned no text.")
-    return content.strip()
+    yield content.strip()
 
 
 def main() -> None:

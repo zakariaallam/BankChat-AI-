@@ -26,7 +26,7 @@ def load_model(
     return model, tokenizer
 
 
-def generate_response(model, tokenizer, messages, max_new_tokens=256):
+def generate_response(model, tokenizer, messages, max_new_tokens=256, **options):
     import torch
 
     text = tokenizer.apply_chat_template(
@@ -47,6 +47,7 @@ def generate_response(model, tokenizer, messages, max_new_tokens=256):
             top_k=None,
             pad_token_id=tokenizer.pad_token_id,
             eos_token_id=tokenizer.eos_token_id,
+            **options,
         )
 
     new_tokens = outputs[0][input_len:]

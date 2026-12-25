@@ -13,6 +13,18 @@ from bankchat_ai.utils import load_yaml_config
 
 
 class InferenceTests(unittest.TestCase):
+    @patch.object(vllm_backend, "urlopen")
+    def test_streamed_text(self, urlopen):
+        urlopen.return_value = BytesIO(
+            b'data: {"choices":[{"delta":{"role":"assistant"}}]}\n\n'
+            b'data: {"choices":[{"delta":{"content":"Hello "}}]}\n\n'
+            b'data: {"choices":[{"delta":{"content":"there"}}]}\n\n'
+            b'data: [DONE]\n\n'
+        )
+        pieces = vllm_backend.stream_chat([{"role": "user", "content": "Hello"}], 96)
+        self.assertEqual(list(pieces), ["Hello ", "there"])
+        self.assertTrue(json.loads(urlopen.call_args.args[0].data)["stream"])
+
     def test_invalid_prompts(self):
         for message in (None, "  ", "x" * 2049):
             with self.subTest(message=str(message)[:10]), self.assertRaises(ValueError):

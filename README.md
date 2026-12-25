@@ -176,6 +176,28 @@ Les tests simulent les requêtes et le chargement des modèles. Les deux derniè
 
 Ouvrir l'adresse locale affichée par Gradio. Essayer une relance sur la même carte, une entrée vide, une demande trop longue et une coupure du tunnel. Le client transmet jusqu'à quatre échanges précédents et retire les plus anciens si le contexte déborde. Après les tests, sauvegarder les livrables, fermer le tunnel et arrêter l'instance Vast.ai pour interrompre la consommation GPU.
 
+### Variante Windows avec adaptateur local et deux interfaces
+
+Depuis la racine du dépôt dans PowerShell, utiliser un GPU NVIDIA compatible CUDA. Placer dans `$HOME\Downloads\outputs.zip` les fichiers `outputs/qlora_adapter/adapter_config.json` et `outputs/qlora_adapter/adapter_model.safetensors`. Le premier démarrage télécharge Qwen. Les deux interfaces partagent une seule copie du modèle NF4 et affichent progressivement les réponses.
+
+~~~powershell
+uv venv --python 3.12 .venv-local
+uv pip install --python .venv-local\Scripts\python.exe --torch-backend auto -r requirements-local.txt
+uv venv --python 3.12 .venv-webui
+uv pip install --python .venv-webui\Scripts\python.exe --torch-backend cpu open-webui
+~~~
+
+Lancer chaque ligne dans un terminal distinct à la racine du dépôt. Attendre le démarrage du serveur sur le port 8017 avant de tester les interfaces.
+
+~~~powershell
+.\serve-local.cmd --api
+$env:PYTHONPATH="src"; $env:VLLM_BASE_URL="http://127.0.0.1:8017/v1"; .\.venv-local\Scripts\python.exe -m bankchat_ai.app.gradio_app
+$env:PYTHONPATH="src"; .\.venv-local\Scripts\python.exe -m bankchat_ai.app.webui_bridge
+.\serve-webui.cmd
+~~~
+
+Ouvrir [Gradio](http://127.0.0.1:7860) ou [Open WebUI](http://127.0.0.1:8080) et sélectionner `bankchat`. Le relais utilise le port 8018. Une seule génération à la fois, avec une limite de 96 nouveaux tokens. Open WebUI fonctionne en mode local sans authentification. Ne pas exposer les ports au réseau. Pour Gradio seul, lancer uniquement `.\serve-local.cmd` après installation de l'environnement local.
+
 ## 11. Reproductibilité et suivi
 
 Le verrou `uv.lock` concerne l'environnement principal. Les environnements vLLM et Gradio ont des contraintes séparées. Archiver les versions effectivement installées avec les résultats, le commit, les deux YAML et les caractéristiques GPU. Ne pas publier de poids ni de données sensibles dans Git.
