@@ -252,14 +252,16 @@ python -m src.inference.merge_and_export
 Sur l'instance Vast.ai (dans un environnement séparé pour vLLM) :
 
 ```bash
-pip install vllm
+pip install vllm pyyaml
+PYTHONPATH=src python -m bankchat_ai.inference.vllm_backend
+```
 
-python -m vllm.entrypoints.openai.api_server \
-    --model outputs/merged_model \
-    --served-model-name bankchat \
-    --port 8001 \
-    --max-model-len 2048 \
-    --gpu-memory-utilization 0.90
+Depuis la racine du dépôt, le serveur charge `paths.merged_dir` de `configs/qlora_config.yaml` et écoute sur `127.0.0.1:8001`. Options disponibles : `--port`, `--max-model-len` (2048) et `--gpu-memory-utilization` (0.90).
+
+Dans un second terminal, le client reprend le prompt système du dataset. Le backend local reste celui par défaut. Pour changer d’adresse, définir `VLLM_BASE_URL` avec le suffixe `/v1`. Si le serveur exige une clé, définir `VLLM_API_KEY` côté client et ajouter l’en-tête Bearer aux requêtes manuelles.
+
+```bash
+PYTHONPATH=src python -m bankchat_ai.inference.predict --backend vllm "Comment bloquer ma carte ?"
 ```
 
 Vérifications locales sur l'instance :
