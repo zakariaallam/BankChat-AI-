@@ -12,7 +12,6 @@ from bankchat_ai.app.gradio_app import respond, stream_reply
 
 app = FastAPI()
 model = "bankchat"
-os.environ["VLLM_BASE_URL"] = "http://127.0.0.1:8017/v1"
 
 
 @app.get("/v1/models")
@@ -34,9 +33,11 @@ def text_content(content):
 async def completions(payload: dict):
     if payload.get("model") != model:
         raise HTTPException(404, "Unknown model")
+    messages = payload.get("messages", [])
+    preferences = "\n".join(text_content(m.get("content")) for m in messages if m.get("role") == "system")
     turns = [
         {"role": m["role"], "content": text_content(m.get("content"))}
-        for m in payload.get("messages", []) if m.get("role") in ("user", "assistant")
+        for m in messages if m.get("role") in ("user", "assistant")
     ]
     if not turns or turns[-1]["role"] != "user" or not turns[-1]["content"].strip():
         raise HTTPException(400, "A text question is required.")
@@ -44,7 +45,7 @@ async def completions(payload: dict):
 
     if not payload.get("stream"):
         try:
-            answer = await asyncio.to_thread(respond, turns[-1]["content"], turns[:-1])
+            answer = await asyncio.to_thread(respond, turns[-1]["content"], turns[:-1], preferences=preferences)
             message = {"role": "assistant", "content": answer}
         except (ValueError, RuntimeError) as exc:
             raise HTTPException(400 if isinstance(exc, ValueError) else 502, str(exc)) from exc
@@ -59,7 +60,7 @@ async def completions(payload: dict):
     def events():
         yield event({"role": "assistant"})
         try:
-            for piece in stream_reply(turns[-1]["content"], turns[:-1]):
+            for piece in stream_reply(turns[-1]["content"], turns[:-1], preferences=preferences):
                 yield event({"content": piece})
         except (RuntimeError, ValueError) as exc:
             yield event({"content": f"BankChat: {exc}"})
@@ -70,4 +71,5 @@ async def completions(payload: dict):
 
 
 if __name__ == "__main__":
+    os.environ["VLLM_BASE_URL"] = "http://127.0.0.1:8017/v1"
     uvicorn.run(app, host="127.0.0.1", port=8018)

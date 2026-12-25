@@ -1,19 +1,20 @@
 import os
 
+from bankchat_ai.app.policy import blocked, direct_reply, guarded, system_message
 from bankchat_ai.config import CONFIGS_PATH
 from bankchat_ai.inference import vllm_backend
 from bankchat_ai.inference.predict import validate_prompt
 from bankchat_ai.utils import load_yaml_config
 
 
-def respond(message, history, chat=None):
+def respond(message, history, chat=None, *, preferences=""):
     def single(messages, max_tokens):
         yield (chat or vllm_backend.chat)(messages, max_tokens=max_tokens)
 
-    return "".join(stream_reply(message, history, single))
+    return "".join(stream_reply(message, history, single, preferences=preferences))
 
 
-def stream_reply(message, history, chat=None):
+def stream_reply(message, history, chat=None, *, preferences=""):
     dataset = load_yaml_config(CONFIGS_PATH / "dataset_config.yaml")
     prompt = validate_prompt(message, dataset["max_seq_length"] * 4)
     turns = []
@@ -23,11 +24,21 @@ def stream_reply(message, history, chat=None):
         if item.get("role") == role and isinstance(content, str) and content.strip():
             turns.append({"role": role, "content": content})
     turns = turns[:len(turns) // 2 * 2][-8:]
-    system = {"role": "system", "content": dataset["system_prompt"]}
+    turns = [
+        item for i in range(0, len(turns), 2)
+        if not any(blocked(m["content"]) for m in turns[i:i + 2])
+        for item in turns[i:i + 2]
+    ]
+    reply = direct_reply(prompt, turns)
+    if reply:
+        yield reply
+        return
+    system = system_message(dataset["system_prompt"], preferences)
     user = {"role": "user", "content": prompt}
     while True:
         try:
-            yield from (chat or vllm_backend.stream_chat)([system, *turns, user], max_tokens=96)
+            pieces = (chat or vllm_backend.stream_chat)([system, *turns, user], max_tokens=96)
+            yield from guarded(pieces, prompt)
             return
         except vllm_backend.ContextLimitError:
             if not turns:

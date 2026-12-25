@@ -51,7 +51,7 @@ class InferenceTests(unittest.TestCase):
             {"role": "user", "content": "My card"},
             {"role": "assistant", "content": "How can I help?"},
         ]
-        self.assertEqual(respond("Block it", history), "Done")
+        self.assertEqual(respond("How do I activate it?", history), "Done")
         before, after = [json.loads(call.args[0].data)["messages"] for call in urlopen.call_args_list]
         self.assertEqual(before[1:3], history[1:])
         self.assertEqual(after, [before[0], before[-1]])
